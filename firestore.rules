@@ -1,0 +1,107 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Default-deny catch-all (Master Gate Pillar 1)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global reusable primitives (Pillar 3 & 4)
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isEmailVerified() {
+      // Allow Google OAuth verified logins, or anonymous sandbox logins
+      return request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Entity validation blueprints (Pillar 2 - Anti-Update-Gap)
+    function isValidUser(data) {
+      return data.keys().hasAll(['displayName', 'email', 'status', 'lastSeen'])
+        && data.displayName is string && data.displayName.size() <= 80
+        && data.email is string && data.email.size() <= 100
+        && data.status is string && (data.status == 'online' || data.status == 'offline')
+        && (!data.keys().hasAny(['photoURL']) || (data.photoURL is string && data.photoURL.size() <= 1500));
+    }
+
+    function isValidSnap(data) {
+      return data.keys().hasAll(['imageUrl', 'creatorId', 'creatorName', 'createdAt', 'viewsCount', 'likesCount', 'duration'])
+        && data.imageUrl is string && data.imageUrl.size() <= 150000 // Base64 sizing validation
+        && data.creatorId is string && data.creatorId == request.auth.uid
+        && data.creatorName is string && data.creatorName.size() <= 100
+        && data.createdAt == request.time
+        && data.viewsCount is number && data.viewsCount >= 0
+        && data.likesCount is number && data.likesCount >= 0
+        && data.duration is number && data.duration >= 1 && data.duration <= 86450
+        && (!data.keys().hasAny(['caption']) || (data.caption is string && data.caption.size() <= 400))
+        && (!data.keys().hasAny(['filter']) || (data.filter is string && data.filter.size() <= 100))
+        && (!data.keys().hasAny(['creatorPhoto']) || (data.creatorPhoto is string && data.creatorPhoto.size() <= 1500));
+    }
+
+    function isValidViewer(data) {
+      return data.keys().hasAll(['viewerId', 'viewerName', 'viewedAt'])
+        && data.viewerId is string && data.viewerId == request.auth.uid
+        && data.viewerName is string && data.viewerName.size() <= 100
+        && data.viewedAt == request.time
+        && (!data.keys().hasAny(['viewerPhoto']) || (data.viewerPhoto is string && data.viewerPhoto.size() <= 1500));
+    }
+
+    function isValidInteraction(data) {
+      return data.keys().hasAll(['type', 'userId', 'userName', 'createdAt'])
+        && data.type is string && (data.type == 'like' || data.type == 'comment' || data.type == 'emoji')
+        && data.userId is string && data.userId == request.auth.uid
+        && data.userName is string && data.userName.size() <= 100
+        && data.createdAt == request.time
+        && (!data.keys().hasAny(['userPhoto']) || (data.userPhoto is string && data.userPhoto.size() <= 1500))
+        && (!data.keys().hasAny(['text']) || (data.text is string && data.text.size() <= 300));
+    }
+
+    // Rules matching collections
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) && isEmailVerified() && isValidUser(incoming());
+      // Prevent users from tampering with core fields during update
+      allow update: if isOwner(userId) && isEmailVerified() && isValidUser(incoming())
+                     && incoming().email == existing().email;
+    }
+
+    match /snaps/{snapId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isEmailVerified() && isValidId(snapId) && isValidSnap(incoming());
+      // Tiered updates: allow normal users to change metrics when interacting
+      allow update: if isSignedIn() && isEmailVerified() && isValidId(snapId) && (
+        incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'likesCount'])
+      );
+      allow delete: if isSignedIn() && existing().creatorId == request.auth.uid;
+
+      match /viewers/{viewerId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && isEmailVerified() && isValidId(viewerId) && isOwner(viewerId) && isValidViewer(incoming());
+      }
+
+      match /interactions/{interactionId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && isEmailVerified() && isValidId(interactionId) && isValidInteraction(incoming());
+        allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+      }
+    }
+  }
+}

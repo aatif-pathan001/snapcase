@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "The user's display name, max 50 chars"
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "The user's avatar image URL"
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["online", "offline"],
+          "description": "The online state of the user"
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the last activity"
+        }
+      },
+      "required": ["displayName", "email", "status", "lastSeen"]
+    },
+    "Snap": {
+      "title": "Snap",
+      "description": "A shared image snap with interactive overlay data",
+      "type": "object",
+      "properties": {
+        "imageUrl": {
+          "type": "string",
+          "description": "The compressed image data URL"
+        },
+        "caption": {
+          "type": "string",
+          "description": "Optional overlay caption text, max 200 chars"
+        },
+        "filter": {
+          "type": "string",
+          "description": "The selected color/style filter name"
+        },
+        "creatorId": {
+          "type": "string",
+          "description": "The UID of the user who posted the snap"
+        },
+        "creatorName": {
+          "type": "string",
+          "description": "The display name of the creator"
+        },
+        "creatorPhoto": {
+          "type": "string",
+          "description": "Avatar photo of the creator"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "UTC timestamp of snap creation"
+        },
+        "viewsCount": {
+          "type": "number",
+          "description": "Total views for the snap"
+        },
+        "likesCount": {
+          "type": "number",
+          "description": "Total likes for the snap"
+        },
+        "duration": {
+          "type": "number",
+          "description": "Viewing duration limit in seconds, e.g., 10"
+        }
+      },
+      "required": ["imageUrl", "creatorId", "creatorName", "createdAt", "viewsCount", "likesCount", "duration"]
+    },
+    "Viewer": {
+      "title": "Viewer",
+      "description": "A record of which user has viewed a snap",
+      "type": "object",
+      "properties": {
+        "viewerId": {
+          "type": "string",
+          "description": "The UID of the viewer"
+        },
+        "viewerName": {
+          "type": "string",
+          "description": "The display name of the viewer"
+        },
+        "viewerPhoto": {
+          "type": "string",
+          "description": "The avatar of the viewer"
+        },
+        "viewedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the snap was viewed"
+        }
+      },
+      "required": ["viewerId", "viewerName", "viewedAt"]
+    },
+    "Interaction": {
+      "title": "Interaction",
+      "description": "A reaction, comment or like on a snap",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the interaction"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["like", "comment", "emoji"],
+          "description": "The type of snap interaction"
+        },
+        "userId": {
+          "type": "string",
+          "description": "UID of the user who interacted"
+        },
+        "userName": {
+          "type": "string",
+          "description": "Display name of the user"
+        },
+        "userPhoto": {
+          "type": "string",
+          "description": "Avatar photo of the user"
+        },
+        "text": {
+          "type": "string",
+          "description": "Comment text or emoji selected"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when interaction was made"
+        }
+      },
+      "required": ["type", "userId", "userName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Profile information for registered users, indexed by UID."
+    },
+    "/snaps/{snapId}": {
+      "schema": "Snap",
+      "description": "Shared image snaps accessible to all registered users."
+    },
+    "/snaps/{snapId}/viewers/{viewerId}": {
+      "schema": "Viewer",
+      "description": "Tracks which users viewed this snap, to prevent double views and calculate view count."
+    },
+    "/snaps/{snapId}/interactions/{interactionId}": {
+      "schema": "Interaction",
+      "description": "Reactions, comments, or live emojis left on this snap."
+    }
+  }
+}
